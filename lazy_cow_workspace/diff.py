@@ -19,7 +19,10 @@ from .sources import (
 )
 from .workspace import (
     EMPTY_OVERLAY_NODE,
+    INHERIT,
     Checkpoint,
+    FileEntry,
+    OverlayNode,
     Workspace,
 )
 
@@ -80,6 +83,53 @@ def _diff_cross_source(
     return changes
 
 
+def _collect_diff_candidates(
+    node_a: OverlayNode | None,
+    node_b: OverlayNode | None,
+    masked_a: bool,
+    masked_b: bool,
+    candidate_paths: set[str],
+    whiteout_prefixes: set[str],
+    current_prefix: str = "",
+) -> None:
+    """Collect candidate paths differing between two persistent OverlayNode tries.
+
+    Exploits immutable structural sharing: whenever ``node_a is node_b`` and
+    their ancestor mask states agree, the entire shared subtree is skipped in O(1).
+    """
+    if node_a is node_b and masked_a == masked_b:
+        return
+
+    file_a = node_a.file_state if node_a is not None else INHERIT
+    file_b = node_b.file_state if node_b is not None else INHERIT
+    child_masked_a = masked_a or isinstance(file_a, FileEntry)
+    child_masked_b = masked_b or isinstance(file_b, FileEntry)
+
+    if current_prefix:
+        if file_a is not INHERIT or file_b is not INHERIT:
+            candidate_paths.add(current_prefix)
+        if masked_a != masked_b:
+            whiteout_prefixes.add(current_prefix)
+
+    children_a = node_a.children if node_a is not None else {}
+    children_b = node_b.children if node_b is not None else {}
+    for name in children_a.keys() | children_b.keys():
+        child_a = children_a.get(name)
+        child_b = children_b.get(name)
+        next_masked_a = child_masked_a or (child_a is not None and child_a.whiteout_dir)
+        next_masked_b = child_masked_b or (child_b is not None and child_b.whiteout_dir)
+        sub_prefix = f"{current_prefix}/{name}" if current_prefix else name
+        _collect_diff_candidates(
+            child_a,
+            child_b,
+            next_masked_a,
+            next_masked_b,
+            candidate_paths,
+            whiteout_prefixes,
+            sub_prefix,
+        )
+
+
 def compute_changes(
     current: Workspace | Checkpoint,
     since: Workspace | Checkpoint | None = None,
@@ -111,15 +161,22 @@ def compute_changes(
 
     candidate_paths: set[str] = set()
     whiteout_prefixes: set[str] = set()
-    since_root.collect_touched_overlay_paths(candidate_paths, whiteout_prefixes)
-    curr_root.collect_touched_overlay_paths(candidate_paths, whiteout_prefixes)
+    _collect_diff_candidates(
+        since_root,
+        curr_root,
+        since_root.whiteout_dir,
+        curr_root.whiteout_dir,
+        candidate_paths,
+        whiteout_prefixes,
+    )
 
     for prefix in whiteout_prefixes:
         if base_source.file_exists(prefix):
             candidate_paths.add(prefix)
-        for base_path in base_source.list_files(prefix):
-            if is_under_prefix(base_path, prefix):
-                candidate_paths.add(base_path)
+        if base_source.dir_exists(prefix):
+            for base_path in base_source.list_files(prefix):
+                if is_under_prefix(base_path, prefix):
+                    candidate_paths.add(base_path)
 
     changes: list[FileChange] = []
     for path in sorted(candidate_paths):
@@ -241,7 +298,13 @@ def commit_to(
 
     for ch in selected_changes:
         if ch.path not in check_baselines:
-            check_baselines[ch.path] = workspace.source.observe(ch.path)
+            if ch.kind is ChangeKind.DELETED:
+                # Every base file present when remove() executed was already pinned in
+                # workspace._observed. An unobserved DELETED path indicates a new file
+                # created externally beneath a whiteout prefix after deletion.
+                check_baselines[ch.path] = FileFingerprint(exists=False)
+            else:
+                check_baselines[ch.path] = workspace.source.observe(ch.path)
 
     conflicts: list[ConflictDetail] = []
     for vpath in sorted(check_baselines):
@@ -263,14 +326,72 @@ def commit_to(
                 )
             )
 
-    if conflicts:
-        raise ConflictError(conflicts)
-
     # Pre-validate all target paths before modifying disk.
     resolved_targets: dict[str, Path] = {
         ch.path: _resolve_safe_target_path(real_target, ch.path)
         for ch in selected_changes
     }
+
+    # Pre-flight structural type-conflict checks (competing dir-vs-file and file-vs-dir commits).
+    selected_deleted_set = {
+        ch.path for ch in selected_changes if ch.kind is ChangeKind.DELETED
+    }
+    conflict_paths_seen = {c.path for c in conflicts}
+
+    for ch in selected_changes:
+        dest = resolved_targets[ch.path]
+        if dest.exists() and not dest.is_symlink() and dest.is_dir():
+            unaccounted: list[str] = []
+            for dirpath, dirnames, filenames in os.walk(dest, followlinks=False):
+                cur_dir = Path(dirpath)
+                for dname in dirnames:
+                    dpath = cur_dir / dname
+                    if dpath.is_symlink():
+                        unaccounted.append(dpath.relative_to(real_target).as_posix())
+                for fname in filenames:
+                    rel = (cur_dir / fname).relative_to(real_target).as_posix()
+                    if rel not in selected_deleted_set:
+                        unaccounted.append(rel)
+            if unaccounted and ch.path not in conflict_paths_seen:
+                unaccounted.sort()
+                sample = ", ".join(unaccounted[:3])
+                conflicts.append(
+                    ConflictDetail(
+                        path=ch.path,
+                        reason=(
+                            "target path is an existing directory containing "
+                            f"uncommitted files ({sample})"
+                        ),
+                        expected=FileFingerprint(exists=False),
+                        actual=FileFingerprint(exists=True),
+                    )
+                )
+                conflict_paths_seen.add(ch.path)
+
+        if ch.kind is ChangeKind.DELETED:
+            continue
+
+        parts = ch.path.split("/")
+        for idx in range(1, len(parts)):
+            anc = "/".join(parts[:idx])
+            if anc in selected_deleted_set:
+                continue
+            anc_dest = _resolve_safe_target_path(real_target, anc)
+            if anc_dest.exists() and (anc_dest.is_file() or anc_dest.is_symlink()):
+                if ch.path not in conflict_paths_seen:
+                    conflicts.append(
+                        ConflictDetail(
+                            path=ch.path,
+                            reason=f"ancestor path '{anc}' is an existing file on disk",
+                            expected=FileFingerprint(exists=False),
+                            actual=FileFingerprint(exists=True),
+                        )
+                    )
+                    conflict_paths_seen.add(ch.path)
+                break
+
+    if conflicts:
+        raise ConflictError(conflicts)
 
     deleted_paths: list[str] = []
     added_paths: list[str] = []

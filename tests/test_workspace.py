@@ -322,6 +322,46 @@ class TestWhiteoutsAndDeltaSimplification(unittest.TestCase):
             self.assertTrue((repo / "was_dir").is_file())
             self.assertEqual((repo / "was_dir").read_text("utf-8"), "now plain file")
 
+    def test_dir_to_file_after_removing_individual_children_preserves_deleted_deltas(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "cfg").mkdir()
+            (repo / "cfg" / "a.json").write_text('{"a": 1}', encoding="utf-8")
+            (repo / "cfg" / "b.json").write_text('{"b": 2}', encoding="utf-8")
+
+            ws = Workspace.from_dir(repo)
+            ws.remove("cfg/a.json")
+            ws.remove("cfg/b.json")
+            self.assertFalse(ws.is_dir("cfg"))
+
+            ws.write_text("cfg", '{"consolidated": true}')
+            self.assertEqual(
+                ws.changes_dict(),
+                {
+                    "cfg": ChangeKind.ADDED,
+                    "cfg/a.json": ChangeKind.DELETED,
+                    "cfg/b.json": ChangeKind.DELETED,
+                },
+            )
+
+            # Before committing in-place, removing the replacement file keeps base children hidden.
+            ws_removed = ws.fork()
+            ws_removed.remove("cfg")
+            self.assertEqual(ws_removed.list_files(), [])
+            self.assertEqual(
+                ws_removed.changes_dict(),
+                {
+                    "cfg/a.json": ChangeKind.DELETED,
+                    "cfg/b.json": ChangeKind.DELETED,
+                },
+            )
+
+            res = ws.commit_to(repo)
+            self.assertEqual(res.added, ("cfg",))
+            self.assertEqual(res.deleted, ("cfg/a.json", "cfg/b.json"))
+            self.assertTrue((repo / "cfg").is_file())
+            self.assertEqual((repo / "cfg").read_text("utf-8"), '{"consolidated": true}')
+
     def test_crlf_and_lf_text_roundtrip_preserves_exact_bytes_and_zero_delta(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -463,6 +503,107 @@ class TestPathTraversalSecurityAndConflictDetection(unittest.TestCase):
             with self.assertRaises(ConflictError) as ctx_b:
                 ws_del.commit_to(repo)
             self.assertEqual([c.path for c in ctx_b.exception.conflicts], ["old_pkg/dep.py"])
+
+    def test_competing_dir_vs_file_and_file_vs_dir_commits_raise_conflict_atomically(self) -> None:
+        # Case A: competing dir-vs-file must NOT shutil.rmtree() earlier committed directory.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            base = Workspace.from_dir(repo)
+            branch_dir = base.fork()
+            branch_file = base.fork()
+
+            branch_dir.write_text("pkg/important.py", "CRITICAL = 1\n")
+            branch_file.write_text("pkg", "overwriting file\n")
+
+            branch_dir.commit_to(repo)
+            with self.assertRaises(ConflictError) as ctx_a:
+                branch_file.commit_to(repo)
+            self.assertEqual([c.path for c in ctx_a.exception.conflicts], ["pkg"])
+            self.assertTrue((repo / "pkg" / "important.py").is_file())
+            self.assertEqual((repo / "pkg" / "important.py").read_text("utf-8"), "CRITICAL = 1\n")
+
+        # Case B: competing file-vs-dir must fail atomically BEFORE leaking earlier files to disk.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            base = Workspace.from_dir(repo)
+            branch_file = base.fork()
+            branch_dir = base.fork()
+
+            branch_file.write_text("pkg", "blocking file\n")
+            branch_dir.write_text("a_leak.py", "SHOULD_NOT_WRITE = True\n")
+            branch_dir.write_text("pkg/sub.py", "SUB = 1\n")
+
+            branch_file.commit_to(repo)
+            with self.assertRaises(ConflictError) as ctx_b:
+                branch_dir.commit_to(repo)
+            self.assertEqual([c.path for c in ctx_b.exception.conflicts], ["pkg/sub.py"])
+            self.assertFalse((repo / "a_leak.py").exists())
+            self.assertEqual((repo / "pkg").read_text("utf-8"), "blocking file\n")
+
+    def test_observe_pins_absent_path_and_detects_external_creation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            ws = Workspace.from_dir(repo)
+            fp = ws.observe("config/override.json")
+            self.assertFalse(fp.exists)
+            ws.write_text("out/generated.txt", "default\n")
+
+            (repo / "config").mkdir()
+            (repo / "config" / "override.json").write_text('{"override": true}\n', encoding="utf-8")
+
+            with self.assertRaises(ConflictError) as ctx:
+                ws.commit_to(repo)
+            self.assertEqual([c.path for c in ctx.exception.conflicts], ["config/override.json"])
+            self.assertFalse((repo / "out" / "generated.txt").exists())
+
+    def test_whiteout_and_dir_to_file_reject_externally_created_files_and_protect_unrelated_dirs(
+        self,
+    ) -> None:
+        # 1. External file created inside a whiteout-deleted directory must raise ConflictError.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "old_dir").mkdir()
+            (repo / "old_dir" / "legacy.py").write_text("OLD = 1\n", encoding="utf-8")
+
+            ws = Workspace.from_dir(repo)
+            ws.remove("old_dir")
+            (repo / "old_dir" / "critical_new.py").write_text("NEW = 1\n", encoding="utf-8")
+
+            with self.assertRaises(ConflictError) as ctx1:
+                ws.commit_to(repo)
+            self.assertEqual([c.path for c in ctx1.exception.conflicts], ["old_dir/critical_new.py"])
+            self.assertTrue((repo / "old_dir" / "critical_new.py").is_file())
+            self.assertTrue((repo / "old_dir" / "legacy.py").is_file())
+
+        # 2. External child file created inside a dir->file replaced directory raises ConflictError.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "cfg").mkdir()
+            (repo / "cfg" / "a.json").write_text('{"a": 1}\n', encoding="utf-8")
+
+            ws = Workspace.from_dir(repo)
+            ws.remove("cfg/a.json")
+            ws.write_text("cfg", '{"consolidated": true}\n')
+            (repo / "cfg" / "b.json").write_text('{"b": 2}\n', encoding="utf-8")
+
+            with self.assertRaises(ConflictError) as ctx2:
+                ws.commit_to(repo)
+            self.assertIn("cfg/b.json", [c.path for c in ctx2.exception.conflicts])
+            self.assertTrue((repo / "cfg" / "b.json").is_file())
+            self.assertTrue((repo / "cfg").is_dir())
+
+        # 3. Committing a regular-file deletion to an unrelated target dir containing a directory raises ConflictError.
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "unrelated"
+            (target / "item").mkdir(parents=True)
+            (target / "item" / "precious.txt").write_text("keep\n", encoding="utf-8")
+
+            ws = Workspace.from_dict({"item": "was a file"})
+            ws.remove("item")
+            with self.assertRaises(ConflictError) as ctx3:
+                ws.commit_to(target)
+            self.assertEqual([c.path for c in ctx3.exception.conflicts], ["item"])
+            self.assertTrue((target / "item" / "precious.txt").is_file())
 
     def test_remove_missing_behavior_and_cross_source_diff(self) -> None:
         ws1 = Workspace.from_dict({"a.txt": "1", "b.txt": "2"})

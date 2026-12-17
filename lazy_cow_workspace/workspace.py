@@ -6,7 +6,6 @@ from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 import hashlib
 import os
-from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
 
@@ -134,19 +133,25 @@ class OverlayNode:
                 base_masked = True
         return node, base_masked
 
-    def put_file(self, parts: list[str], entry: FileEntry) -> OverlayNode:
+    def put_file(
+        self,
+        parts: list[str],
+        entry: FileEntry,
+        *,
+        mark_whiteout_dir: bool = False,
+    ) -> OverlayNode:
         """Return a new persistent tree with ``entry`` written at ``parts``."""
         if not parts:
             return OverlayNode(
                 file_state=entry,
-                whiteout_dir=self.whiteout_dir,
+                whiteout_dir=self.whiteout_dir or mark_whiteout_dir,
                 children=_EMPTY_CHILDREN,
                 active_descendants=0,
             )
 
         head, tail = parts[0], parts[1:]
         old_child = self.children.get(head, EMPTY_OVERLAY_NODE)
-        new_child = old_child.put_file(tail, entry)
+        new_child = old_child.put_file(tail, entry, mark_whiteout_dir=mark_whiteout_dir)
 
         new_map = dict(self.children)
         if new_child.is_noop:
@@ -492,6 +497,14 @@ class Workspace(_WorkspaceViewMixin):
         baseline = fp if fp is not None else self._source.observe(norm_vpath)
         self._observed = self._observed.put_if_absent(parts, baseline)
 
+    def observe(self, path: str | os.PathLike[str]) -> FileFingerprint:
+        """Pin and return the baseline fingerprint for ``path`` (including absent paths)."""
+        norm = normalize_vpath(path)
+        self._record_baseline_once(norm)
+        fp = self._observed.get(norm.split("/"))
+        assert fp is not None
+        return fp
+
     def read_bytes(self, path: str | os.PathLike[str]) -> bytes:
         """Read file bytes from overlay or lazily from base source on first access."""
         norm = normalize_vpath(path)
@@ -545,8 +558,20 @@ class Workspace(_WorkspaceViewMixin):
                 f"Cannot write file at active directory path {norm!r}; remove directory first"
             )
 
+        existing_node, base_masked = self._root.lookup_subtree(parts)
+        mark_whiteout_dir = (
+            existing_node is not None
+            and not base_masked
+            and len(existing_node.children) > 0
+            and self._source.dir_exists(norm)
+        )
+
         self._record_baseline_once(norm)
-        self._root = self._root.put_file(parts, FileEntry.from_bytes(payload))
+        self._root = self._root.put_file(
+            parts,
+            FileEntry.from_bytes(payload),
+            mark_whiteout_dir=mark_whiteout_dir,
+        )
 
     def write_text(
         self,
