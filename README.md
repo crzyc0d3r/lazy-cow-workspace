@@ -40,6 +40,14 @@ Use a disposable directory for `./my_repo`. It must already exist, and the examp
 | `lazy_cow_workspace/__main__.py` | Module entrypoint enabling `python -m lazy_cow_workspace`. |
 | `tests/__init__.py` | Test package marker for `unittest` discovery. |
 | `tests/test_workspace.py` | Comprehensive test suite verifying fork isolation, post-fork parent edits, 200-file zero-read mount & 10-branch $`\mathcal{O}(1)`$ forking, file & directory whiteout tombstones, delta simplification, path-traversal defense, and `ConflictError` detection. |
+| `use_cases/__init__.py` | Registry and deterministic offline runner (`run_all_use_cases`, `list_use_cases`) for the practical use-case suite. |
+| `use_cases/__main__.py` | CLI entrypoint enabling `python -m use_cases` and `python -m use_cases --json`. |
+| `use_cases/speculative_patch_tournament.py` | Parallel speculative patch evaluation & AST/contract tournament over a mounted `DirSource`, including sandbox quarantine, checkpoint refinement, atomic commit, and a fair `shutil.copytree` baseline. |
+| `use_cases/staged_migration_rollback.py` | Multi-stage repository migration with immutable `Checkpoint` history, `changes(since=...)` stage audits, directory whiteouts, file/directory structural replacements, `SnapshotSource` golden mounts, selective commit, and a full-dict snapshot baseline. |
+| `use_cases/optimistic_fleet_merger.py` | Concurrent multi-agent fleet coordinator using SHA-256 baseline fingerprinting to separate write-write collisions (selective `commit_to(paths=...)` salvage) from read-dependency invalidations, contrasted against an unguarded blind-apply baseline. |
+| `benchmarks/__init__.py` | Benchmark package exports (`run_benchmarks`). |
+| `benchmarks/bench_use_cases.py` | Offline latency (`time.perf_counter()`), isolated peak-memory (`tracemalloc`), scaling, and baseline-comparison harness supporting `--json`, `--runs`, and `--seed`. |
+| `tests/test_use_cases.py` | End-to-end quantitative domain tests, baseline parity/differentiation assertions, strict input validation, `PYTHONHASHSEED` determinism checks, and benchmark harness CLI/schema tests. |
 
 ---
 
@@ -75,6 +83,42 @@ try:
 except ConflictError as err:
     print("Blocked stale overwrite:", err)
 ```
+
+---
+
+## Practical Use Cases
+
+Three standalone offline workflows under `use_cases/` demonstrate how `lazy_cow_workspace` applies to real software-engineering pipelines:
+
+1. **Speculative Patch Tournament & Sandboxed Verifier (`use_cases/speculative_patch_tournament.py`)**: Mounts a 240-file service repository once via `DirSource` (`0` upfront reads), forks 5 competing remediation patches in $`\mathcal{O}(1)`$, quarantines a path-traversal escape attempt via `PathTraversalError`, checks syntax/AST policy and behavioral contracts directly against each virtual `Workspace`, refines the winning patch on a forked `Checkpoint` (`changes(since=...)`), and materializes the verified delta atomically with `commit_to()`.
+2. **Staged Migration with Checkpoint Audit & Snapshot Rollback (`use_cases/staged_migration_rollback.py`)**: Orchestrates a 3-stage migration featuring file-to-directory route sharding, scratch write-then-revert no-op delta collapse, automatic rollback from a failed stage to an immutable `Checkpoint`, directory-prefix whiteout retirement with nested stub recreation, directory-to-file consolidation, read-only `SnapshotSource` golden-checkpoint verification, and selective path materialization (`commit_to(paths=...)`) that holds back experimental files.
+3. **Optimistic Multi-Agent Fleet Merger & Conflict Salvager (`use_cases/optimistic_fleet_merger.py`)**: Forks 6 concurrent agent workspaces over a shared 200-file `DirSource` repository while an external host edit mutates `contracts/api_schema.json` mid-flight. Uses `ConflictError` triage to preserve atomic pre-flight safety, selectively salvage disjoint files on pure write-write collisions via `commit_to(paths=...)`, and reject agents whose observed read dependencies changed rather than committing stale derived outputs.
+
+Run all three practical use cases offline:
+
+```bash
+python -m use_cases
+python -m use_cases --json
+```
+
+---
+
+## Benchmarks
+
+Run the reproducible offline benchmark harness (fixture setup, cold `MemorySource` creation, and between-run disk resets are excluded from timed `time.perf_counter()` loops; peak memory is measured in dedicated isolated `tracemalloc` passes for both solutions and baselines):
+
+```bash
+python -m benchmarks.bench_use_cases
+python -m benchmarks.bench_use_cases --json --runs 8 --seed 42
+```
+
+Measured locally on Windows 11 / Python 3.13.9 (`--runs 8 --seed 42`; `speculative_patch_tournament` caps its slow `shutil.copytree` baseline at `baseline_runs=3`; all `quality_metrics` are deterministic across `PYTHONHASHSEED=1` and `42`):
+
+| Use Case | Mean (ms) | P50 (ms) | P95 (ms) | Ops/s | Peak Mem (KB) | Base Mem (KB) | Baseline Comparison & Deterministic Quality |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| `speculative_patch_tournament` (160 files, 5 candidates) | 33.53 | 33.54 | 35.15 | 29.8 | 329.5 | 217.2 | **22.8x faster** vs `shutil.copytree` (764.79 ms, 3 runs); `2` body reads / `22` total touched-file SHA-256 opens vs `954` files copied (**97.69% I/O reduction**); identical winner (`cand_minimal_clean`, score `91.25`) |
+| `staged_migration_rollback` (2,000 files, 3 stages, 1 rollback) | 3.11 | 3.09 | 3.19 | 321.2 | 48.9 | 206.4 | **4.2x lower peak memory** vs zero-extra-copy `dict` snapshot + bytes-equality diff (2.77 ms, `0.89x` at 3 stages); at 2,000 files / 10 stages reaches **1.27x faster** (4.62 ms vs 5.85 ms) and **7.9x lower memory** (71.5 KB vs 562.7 KB); exact diff parity, `0` snapshot mount reads, `17` diverged paths verified isolated |
+| `optimistic_fleet_merger` (200 files, 6 agents + host edit) | 49.90 | 48.65 | 55.97 | 20.0 | 307.1 | 14.5 | Safety vs unguarded blind-apply (3.79 ms): catches **3/3 conflicts** (`0` silent overwrites, `0` stale read commits, `1` file salvaged) vs blind-apply's `2` silent overwrites & `1` stale commit; flat `3` body reads / `21` fingerprint opens and flat latency (`49.18 ms` at 100 files vs `47.85 ms` at 400 files) |
 
 ---
 

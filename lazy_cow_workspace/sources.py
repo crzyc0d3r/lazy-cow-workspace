@@ -300,7 +300,7 @@ class DirSource(Source):
         self._stats.stat_count += 1
         try:
             st = host_path.stat()
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             return False
         return (st.st_mode & 0o170000) == 0o100000
 
@@ -309,7 +309,7 @@ class DirSource(Source):
         self._stats.stat_count += 1
         try:
             st = host_path.stat()
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             return False
         return (st.st_mode & 0o170000) == 0o040000
 
@@ -354,7 +354,7 @@ class DirSource(Source):
             with host_path.open("rb") as handle:
                 st = os.fstat(handle.fileno())
                 digest = hashlib.file_digest(handle, "sha256").hexdigest()
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             return FileFingerprint(exists=False)
 
         self._stats.fingerprint_count += 1
