@@ -1,45 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="960" height="668" viewBox="0 0 960 668" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="960" height="838" viewBox="0 0 960 838" role="img" aria-labelledby="title description">
   <title id="title">Two lazy copy-on-write branches share a source and check disk fingerprints before committing changes.</title>
   <desc id="description">Two branches share a read-only snapshot. One can add or edit files while the other hides files with tombstones. Compare a branch with its checkpoint, omit reverted edits and check the selected files against their original disk fingerprints. Write only if the fingerprints match.</desc>
-  <defs>
-    <style>
-      svg { --bg:#f8fafc; --frame:#cbd8e6; --fg:#152d48; --sub:#3b536b; --line:#59708b; --card:#fff; --end:#152d48; --on:#fff }
-      .green {color:#00786d} .blue {color:#2a5bc0} .amber {color:#b64d18} .violet {color:#6b51b8}
-      .neutral {color:var(--line)} .ink {color:var(--end)}
-      .page {fill:var(--bg)} .outline {stroke:var(--frame);stroke-width:2}
-      .line,.glyph {fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:3}
-      .return {stroke-dasharray:7 7}
-      .box {fill:var(--card);stroke:currentColor;stroke-opacity:.48;stroke-width:1.8}
-      .well {fill:currentColor;fill-opacity:.1}
-      text {font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;text-anchor:middle;font-weight:650;fill:var(--fg)}
-      .main,.title,.mini {letter-spacing:-.3px} .body {font-weight:400;fill:var(--sub)}
-      .tag,.mini {fill:currentColor} .ink .box {fill:var(--end);stroke:none}
-      .ink text {fill:var(--on)} .ink .well {fill:var(--on);fill-opacity:.13} .ink use {color:var(--on)}
-      @media (prefers-color-scheme:dark) {
-        svg {--bg:#101b2a; --frame:#334960; --fg:#f1f5fc; --sub:#c0cfe2; --line:#abbfd7; --card:#1a2b41; --end:#dceaff; --on:#10213a}
-        .green {color:#5ddccb} .blue {color:#94bbff} .amber {color:#ffaf7c} .violet {color:#c2affe}
-      }
-    </style>
-    <g id="file" class="glyph"><path d="M4 10h16l5 6h19v25H4ZM4 22h40M12 31h13"/></g>
-    <g id="branch" class="glyph"><circle cx="12" cy="8" r="5"/><circle cx="12" cy="40" r="5"/><circle cx="36" cy="8" r="5"/><path d="M12 13v22m24-22c0 21-24 3-24 22"/></g>
-    <g id="stack" class="glyph"><path d="M3 14 24 4l21 10-21 10ZM3 24l21 10 21-10M3 34l21 10 21-10"/></g>
-    <g id="search" class="glyph"><circle cx="20" cy="20" r="15"/><path d="M31 31l13 13M13 21l4 4 10-11"/></g>
-    <g id="check" class="glyph"><circle cx="24" cy="24" r="20"/><path d="m14 24 7 7 14-15"/></g>
-    <g id="stop" class="glyph"><circle cx="24" cy="24" r="20"/><path d="m17 17 14 14m0-14L17 31"/></g>
-  </defs>
-  <rect class="page outline" x="1" y="1" width="958" height="666" rx="24"/>
-  <g class="green"><path d="M480 115V124q0 10 -10 10H278q-10 0 -10 10V149" class="line"/><path d="M262 145h12l-6 10Z" fill="currentColor"/></g>
-  <g class="blue"><path d="M480 115V124q0 10 10 10H682q10 0 10 10V149" class="line"/><path d="M686 145h12l-6 10Z" fill="currentColor"/></g>
-  <g class="green"><path d="M268 247V256q0 10 10 10H470q10 0 10 10V281" class="line"/><path d="M474 277h12l-6 10Z" fill="currentColor"/></g>
-  <g class="blue"><path d="M692 247V256q0 10 -10 10H490q-10 0 -10 10V281" class="line"/><path d="M474 277h12l-6 10Z" fill="currentColor"/></g>
-  <g class="neutral"><path d="M480 379V413" class="line"/><path d="M474 409h12l-6 10Z" fill="currentColor"/></g>
-  <g class="green"><path d="M480 511V520q0 10 -10 10H278q-10 0 -10 10V545" class="line"/><path d="M262 541h12l-6 10Z" fill="currentColor"/></g>
-  <g class="amber"><path d="M480 511V520q0 10 10 10H682q10 0 10 10V545" class="line"/><path d="M686 541h12l-6 10Z" fill="currentColor"/></g>
-  <g class="ink"><rect class="box" x="95" y="26" width="770" height="88" rx="34"/><circle class="well" cx="141" cy="70" r="27"/><use xlink:href="#file" transform="translate(124 53) scale(0.71)"/><text x="511" y="66" class="main" font-size="25" >Mount the source directory</text><text x="511" y="92" class="body" font-size="19" >Read file contents only when needed. Fork the shared immutable root.</text></g>
-  <g class="green"><rect class="box" x="72" y="158" width="392" height="88" rx="16"/><circle class="well" cx="118" cy="202" r="27"/><use xlink:href="#branch" transform="translate(101 185) scale(0.71)"/><text x="299" y="198" class="title" font-size="23" >Overlay A</text><text x="299" y="224" class="body" font-size="19" >Edit files or add new paths.</text></g>
-  <g class="blue"><rect class="box" x="496" y="158" width="392" height="88" rx="16"/><circle class="well" cx="542" cy="202" r="27"/><use xlink:href="#branch" transform="translate(525 185) scale(0.71)"/><text x="723" y="198" class="title" font-size="23" >Overlay B</text><text x="723" y="224" class="body" font-size="19" >Hide paths with tombstones.</text></g>
-  <g class="violet"><rect class="box" x="95" y="290" width="770" height="88" rx="16"/><circle class="well" cx="141" cy="334" r="27"/><use xlink:href="#stack" transform="translate(124 317) scale(0.71)"/><text x="511" y="330" class="title" font-size="23" >Compare with a checkpoint</text><text x="511" y="356" class="body" font-size="19" >Classify additions, changes and deletions. Omit reverted edits.</text></g>
-  <g class="blue"><rect class="box" x="95" y="422" width="770" height="88" rx="16"/><circle class="well" cx="141" cy="466" r="27"/><use xlink:href="#search" transform="translate(124 449) scale(0.71)"/><text x="511" y="462" class="title" font-size="23" >Check the selected paths</text><text x="511" y="488" class="body" font-size="19" >Compare current disk fingerprints with the saved baseline.</text></g>
-  <g class="green"><rect class="box" x="72" y="554" width="392" height="88" rx="16"/><circle class="well" cx="118" cy="598" r="27"/><use xlink:href="#check" transform="translate(101 581) scale(0.71)"/><text x="299" y="594" class="title" font-size="23" >Fingerprints match</text><text x="299" y="620" class="body" font-size="19" >Write the selected changes.</text></g>
-  <g class="amber"><rect class="box" x="496" y="554" width="392" height="88" rx="16"/><circle class="well" cx="542" cy="598" r="27"/><use xlink:href="#stop" transform="translate(525 581) scale(0.71)"/><text x="723" y="594" class="title" font-size="23" >External change</text><text x="723" y="620" class="body" font-size="19" >Raise a conflict before writing.</text></g>
+  <style>
+    text { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; text-anchor: middle; fill: #f1f5fc; font-weight: 700; letter-spacing: -.3px; }
+    .hero { fill: currentColor; font-weight: 700; letter-spacing: -.6px; }
+    .detail { fill: #c0cfe2; font-weight: 400; letter-spacing: 0; }
+    .inverse { fill: #10213a; }
+    .label { fill: currentColor; font-weight: 600; letter-spacing: 0; }
+    .line,.glyph { fill: none; stroke: currentColor; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+    .return { stroke-dasharray: 8 8; }
+    .inverse.detail { fill: #253c59; }
+    .page { fill: #101b2a; } .tag {fill: currentColor;}
+  </style>
+  <rect x="1" y="1" width="958" height="836" rx="24" fill="#101b2a" stroke="#304157" stroke-width="2"/>
+  <g color="#57e0cb"><path d="M480 115V124q0 10 -10 10H278q-10 0 -10 10V149" class="line"/><path d="M262 145h12l-6 10Z" fill="currentColor"/></g>
+  <g color="#8eb5ff"><path d="M480 115V124q0 10 10 10H682q10 0 10 10V149" class="line"/><path d="M686 145h12l-6 10Z" fill="currentColor"/></g>
+  <g color="#57e0cb"><path d="M268 332V341q0 10 10 10H470q10 0 10 10V366" class="line"/><path d="M474 362h12l-6 10Z" fill="currentColor"/></g>
+  <g color="#8eb5ff"><path d="M692 332V341q0 10 -10 10H490q-10 0 -10 10V366" class="line"/><path d="M474 362h12l-6 10Z" fill="currentColor"/></g>
+  <g color="#c1d4ea"><path d="M480 464V498" class="line"/><path d="M474 494h12l-6 10Z" fill="currentColor"/></g>
+  <g color="#57e0cb"><path d="M480 596V605q0 10 -10 10H278q-10 0 -10 10V630" class="line"/><path d="M262 626h12l-6 10Z" fill="currentColor"/></g>
+  <g color="#ffad79"><path d="M480 596V605q0 10 10 10H682q10 0 10 10V630" class="line"/><path d="M686 626h12l-6 10Z" fill="currentColor"/></g>
+  <g color="#dae8fa"><rect x="95" y="26" width="770" height="88" rx="44" fill="#dae8fa" stroke="#dae8fa" stroke-width="1.7"/><g transform="translate(122 51) scale(0.950)" stroke="#12b69e" fill="none" stroke-linecap="round" stroke-width="3.7"><path d="M3 16v8m7-15v22m7-27v32m7-23v14m7-20v26m7-18v10"/></g><text x="518" y="66" class="inverse" font-size="25.7">Mount the source directory</text><text x="518" y="92" class="inverse detail" font-size="19.34">Read file contents only when needed. Fork the shared immutable root.</text></g>
+  <g color="#57e0cb"><g transform="translate(133 239) scale(1.1250)" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 40H80C118 40 120 12 152 12H188M81 40C118 40 120 68 152 68H188" stroke-width="4"/><path d="M80 40H188" stroke-dasharray="4 5"/><circle cx="81" cy="40" r="10" fill="#101b2a"/><circle cx="81" cy="40" r="5" fill="currentColor" stroke="none"/><rect x="188" y="5" width="38" height="14" rx="6" fill="currentColor" fill-opacity=".1"/><rect x="188" y="33" width="38" height="14" rx="6" fill="currentColor" fill-opacity=".1"/><rect x="188" y="61" width="38" height="14" rx="6" fill="currentColor" fill-opacity=".1"/></g></g><text x="268" y="194" class="hero" font-size="26">Overlay A</text><text x="268" y="220" class="detail" font-size="19.4">Edit files or add new paths.</text></g>
+  <g color="#8eb5ff"><g transform="translate(557 239) scale(1.1250)" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M120 17V32M39 46V42Q39 32 49 32H191Q201 32 201 42V46M120 32V46M39 46v13H18v8M39 59H60v8M120 46v13H99v8M120 59H141v8M201 46v13H180v8M201 59H222v8" /><rect x="91" y="6" width="58" height="12" rx="6" fill="currentColor"/><circle cx="39" cy="46" r="8" fill="#101b2a"/><circle cx="39" cy="46" r="3.4" fill="currentColor" stroke="none"/><circle cx="120" cy="46" r="8" fill="#101b2a"/><circle cx="120" cy="46" r="3.4" fill="currentColor" stroke="none"/><circle cx="201" cy="46" r="8" fill="#101b2a"/><circle cx="201" cy="46" r="3.4" fill="currentColor" stroke="none"/><circle cx="18" cy="70" r="5" fill="currentColor" stroke="none"/><circle cx="60" cy="70" r="5" fill="currentColor" stroke="none"/><circle cx="99" cy="70" r="5" fill="currentColor" stroke="none"/><circle cx="141" cy="70" r="5" fill="currentColor" stroke="none"/><circle cx="180" cy="70" r="5" fill="currentColor" stroke="none"/><circle cx="222" cy="70" r="5" fill="currentColor" stroke="none"/></g></g><text x="692" y="194" class="hero" font-size="26">Overlay B</text><text x="692" y="220" class="detail" font-size="19.4">Hide paths with tombstones.</text></g>
+  <g color="#c1d4ea"><rect x="95" y="375" width="770" height="88" rx="15" fill="#203249" stroke="#849db9" stroke-width="1.7"/><g transform="translate(113 403.67) scale(0.3833)" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 40H228" stroke-opacity=".45"/><circle cx="34" cy="40" r="18" fill="#101b2a"/><path d="M26 40l6 6 11-13" stroke-width="3"/><circle cx="120" cy="40" r="18" fill="#101b2a"/><path d="M112 40l6 6 11-13" stroke-width="3"/><circle cx="206" cy="40" r="18" fill="#101b2a"/><path d="M198 40l6 6 11-13" stroke-width="3"/></g></g><text x="521" y="415" class="main" font-size="23.7">Compare with a checkpoint</text><text x="521" y="441" class="detail" font-size="19.4">Classify additions, changes and deletions. Omit reverted edits.</text></g>
+  <g color="#8eb5ff"><rect x="95" y="507" width="770" height="88" rx="15" fill="#192e50" stroke="#466a9d" stroke-width="1.7"/><text x="480" y="547" class="main" font-size="23.7">Check the selected paths</text><text x="480" y="573" class="detail" font-size="19.4">Compare current disk fingerprints with the saved baseline.</text></g>
+  <g color="#57e0cb"><g transform="translate(133 720) scale(1.1250)" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="93" cy="40" r="34" fill="#57e0cb" stroke="#57e0cb" fill-opacity=".15" stroke-width="3"/><circle cx="147" cy="40" r="34" fill="#8eb5ff" stroke="#8eb5ff" fill-opacity=".15" stroke-width="3"/><circle cx="85" cy="28" r="4" fill="currentColor" stroke="none"/><circle cx="96" cy="51" r="4" fill="currentColor" stroke="none"/><circle cx="155" cy="48" r="4" fill="currentColor" stroke="none"/><circle cx="151" cy="26" r="4" fill="currentColor" stroke="none"/></g></g><text x="268" y="675" class="hero" font-size="26">Fingerprints match</text><text x="268" y="701" class="detail" font-size="19.4">Write the selected changes.</text></g>
+  <g color="#ffad79"><g transform="translate(557 720) scale(1.1250)" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M43 41Q43 10 74 10H161M146 2l15 8-15 8M197 39Q197 70 166 70H79M94 62L79 70l15 8" stroke-width="3"/><circle cx="43" cy="40" r="10" fill="#101b2a"/><circle cx="197" cy="40" r="10" fill="#101b2a"/><circle cx="97" cy="40" r="5" fill="currentColor" stroke="none"/><circle cx="120" cy="40" r="5" fill="currentColor" stroke="none"/><circle cx="143" cy="40" r="5" fill="currentColor" stroke="none"/></g></g><text x="692" y="675" class="hero" font-size="26">External change</text><text x="692" y="701" class="detail" font-size="19.4">Raise a conflict before writing.</text></g>
 </svg>
